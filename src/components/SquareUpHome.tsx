@@ -1,16 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import {
-  CURRENCIES,
-  CURRENCY_CODES,
-  DEFAULT_CURRENCY,
-  type CurrencyCode,
-} from "@/lib/splitwisdom/currency";
 
-export function SplitWisdomHome() {
+export function SquareUpHome() {
   const [title, setTitle] = useState("");
-  const [currency, setCurrency] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState("");
 
@@ -19,10 +12,10 @@ export function SplitWisdomHome() {
     setError("");
 
     try {
-      const res = await fetch("/api/splitwisdom/trips", {
+      const res = await fetch("/api/squareup/trips", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, currency }),
+        body: JSON.stringify({ title }),
       });
       const data = await res.json();
 
@@ -79,28 +72,6 @@ export function SplitWisdomHome() {
               placeholder="Dinner with friends, Japan trip, weekend away..."
               className="mt-3 w-full rounded-2xl border-2 border-ink bg-paper px-4 py-3 text-base outline-none transition focus:bg-honey-soft"
             />
-
-            <label className="mt-5 block text-xs uppercase tracking-[0.2em] text-ink-faint">
-              Currency to square up in
-            </label>
-            <select
-              value={currency}
-              onChange={(event) =>
-                setCurrency(event.target.value as CurrencyCode)
-              }
-              className="mt-3 w-full rounded-2xl border-2 border-ink bg-paper px-4 py-3 text-base outline-none transition focus:bg-honey-soft"
-            >
-              {CURRENCY_CODES.map((code) => (
-                <option key={code} value={code}>
-                  {code} · {CURRENCIES[code].label} ({CURRENCIES[code].symbol})
-                </option>
-              ))}
-            </select>
-            <p className="mt-2 text-xs leading-5 text-ink-faint">
-              Don&apos;t worry — you can still add expenses in any currency. This
-              is just the one everything gets shown in when you settle up. Pick
-              the one you use most.
-            </p>
 
             {error ? <p className="mt-3 text-sm text-clay">{error}</p> : null}
             <button

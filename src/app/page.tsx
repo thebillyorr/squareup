@@ -1,5 +1,5 @@
-import { SplitWisdomHome } from "@/components/SplitWisdomHome";
+import { SquareUpHome } from "@/components/SquareUpHome";
 
 export default function Home() {
-  return <SplitWisdomHome />;
+  return <SquareUpHome />;
 }

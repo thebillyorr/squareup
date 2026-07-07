@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { jsonError } from "@/lib/splitwisdom/api";
-import { getTrip } from "@/lib/splitwisdom/storage";
+import { jsonError } from "@/lib/squareup/api";
+import { getTrip } from "@/lib/squareup/storage";
 
 export const runtime = "nodejs";
 

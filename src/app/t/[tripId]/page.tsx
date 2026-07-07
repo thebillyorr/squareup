@@ -1,10 +1,10 @@
-import { SplitWisdomTrip } from "@/components/SplitWisdomTrip";
+import { SquareUpTrip } from "@/components/SquareUpTrip";
 
 type PageProps = {
   params: Promise<{ tripId: string }>;
 };
 
-export default async function SplitWisdomTripPage({ params }: PageProps) {
+export default async function SquareUpTripPage({ params }: PageProps) {
   const { tripId } = await params;
-  return <SplitWisdomTrip tripId={tripId} />;
+  return <SquareUpTrip tripId={tripId} />;
 }

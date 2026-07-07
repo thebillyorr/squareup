@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { jsonError, readJson } from "@/lib/splitwisdom/api";
+import { jsonError, readJson } from "@/lib/squareup/api";
 import {
   addExpense,
   deleteExpense,
   updateExpense,
-} from "@/lib/splitwisdom/storage";
+} from "@/lib/squareup/storage";
 
 export const runtime = "nodejs";
 
@@ -19,7 +19,6 @@ export async function POST(req: Request, context: Context) {
     const trip = await addExpense(tripId, {
       description: typeof body.description === "string" ? body.description : "",
       payerId: typeof body.payerId === "string" ? body.payerId : "",
-      currency: body.currency,
       amountCents: body.amountCents,
       itemizedCents: body.itemizedCents,
       evenCents: body.evenCents,
@@ -40,7 +39,6 @@ export async function PATCH(req: Request, context: Context) {
     const trip = await updateExpense(tripId, expenseId, {
       description: typeof body.description === "string" ? body.description : "",
       payerId: typeof body.payerId === "string" ? body.payerId : "",
-      currency: body.currency,
       amountCents: body.amountCents,
       itemizedCents: body.itemizedCents,
       evenCents: body.evenCents,

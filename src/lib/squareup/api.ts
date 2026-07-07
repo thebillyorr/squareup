@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { SplitWisdomError } from "./storage";
+import { SquareUpError } from "./storage";
 
 export function jsonError(error: unknown) {
-  if (error instanceof SplitWisdomError) {
+  if (error instanceof SquareUpError) {
     return NextResponse.json({ error: error.message }, { status: error.status });
   }
 

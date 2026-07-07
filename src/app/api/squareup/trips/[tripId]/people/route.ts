@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { jsonError, readJson } from "@/lib/splitwisdom/api";
-import { addPerson, deletePerson } from "@/lib/splitwisdom/storage";
+import { jsonError, readJson } from "@/lib/squareup/api";
+import { addPerson, deletePerson } from "@/lib/squareup/storage";
 
 export const runtime = "nodejs";
 

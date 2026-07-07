@@ -5,19 +5,13 @@ import {
   calculateBalances,
   formatMoney,
   simplifySettlements,
-} from "@/lib/splitwisdom/math";
-import {
-  CURRENCIES,
-  CURRENCY_CODES,
-  DEFAULT_CURRENCY,
-  type CurrencyCode,
-} from "@/lib/splitwisdom/currency";
+} from "@/lib/squareup/math";
 import type {
   SplitExpense,
   SplitHistoryEvent,
   SplitPerson,
   SplitTrip,
-} from "@/lib/splitwisdom/types";
+} from "@/lib/squareup/types";
 
 type ApiResult = {
   trip?: SplitTrip;
@@ -28,7 +22,7 @@ const EMPTY_PEOPLE: SplitPerson[] = [];
 const EMPTY_EXPENSES: SplitExpense[] = [];
 const EMPTY_HISTORY: SplitHistoryEvent[] = [];
 
-export function SplitWisdomTrip({ tripId }: { tripId: string }) {
+export function SquareUpTrip({ tripId }: { tripId: string }) {
   const [trip, setTrip] = useState<SplitTrip | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -38,7 +32,6 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
   const [description, setDescription] = useState("");
   const [payerId, setPayerId] = useState("");
   const [totalAmount, setTotalAmount] = useState("");
-  const [currency, setCurrency] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [itemized, setItemized] = useState<Record<string, string>>({});
   const [evenAmount, setEvenAmount] = useState("");
   const [evenParticipantIds, setEvenParticipantIds] = useState<string[]>([]);
@@ -47,14 +40,12 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
   const [editDescription, setEditDescription] = useState("");
   const [editPayerId, setEditPayerId] = useState("");
   const [editTotalAmount, setEditTotalAmount] = useState("");
-  const [editCurrency, setEditCurrency] = useState<CurrencyCode>(DEFAULT_CURRENCY);
   const [editItemized, setEditItemized] = useState<Record<string, string>>({});
   const [editEvenAmount, setEditEvenAmount] = useState("");
   const [editEvenParticipantIds, setEditEvenParticipantIds] = useState<string[]>([]);
   const [editEvenSelectionTouched, setEditEvenSelectionTouched] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
-  const tripCurrency = trip?.currency ?? DEFAULT_CURRENCY;
   const people = trip?.people ?? EMPTY_PEOPLE;
   const expenses = trip?.expenses ?? EMPTY_EXPENSES;
   const history = trip?.history ?? EMPTY_HISTORY;
@@ -119,7 +110,7 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
     if (showSpinner) setIsLoading(true);
 
     try {
-      const res = await fetch(`/api/splitwisdom/trips/${tripId}`, {
+      const res = await fetch(`/api/squareup/trips/${tripId}`, {
         cache: "no-store",
       });
       const data = (await res.json()) as ApiResult;
@@ -140,14 +131,6 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
   useEffect(() => {
     void loadTrip();
   }, [loadTrip]);
-
-  const [currencyReady, setCurrencyReady] = useState(false);
-  useEffect(() => {
-    if (trip && !currencyReady) {
-      setCurrency(trip.currency);
-      setCurrencyReady(true);
-    }
-  }, [trip, currencyReady]);
 
   async function mutate(path: string, body?: unknown, method = "POST") {
     setIsSaving(true);
@@ -176,7 +159,7 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
   }
 
   async function addPerson() {
-    const nextTrip = await mutate(`/api/splitwisdom/trips/${tripId}/people`, {
+    const nextTrip = await mutate(`/api/squareup/trips/${tripId}/people`, {
       name: newPerson,
     });
     if (nextTrip) setNewPerson("");
@@ -187,7 +170,7 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
     if (!window.confirm(`Delete ${person?.name ?? "this person"}?`)) return;
 
     await mutate(
-      `/api/splitwisdom/trips/${tripId}/people?personId=${encodeURIComponent(personId)}`,
+      `/api/squareup/trips/${tripId}/people?personId=${encodeURIComponent(personId)}`,
       undefined,
       "DELETE",
     );
@@ -199,10 +182,9 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
         .map(([personId, value]): [string, number] => [personId, parseMoney(value)])
         .filter(([, cents]) => cents > 0),
     );
-    const nextTrip = await mutate(`/api/splitwisdom/trips/${tripId}/expenses`, {
+    const nextTrip = await mutate(`/api/squareup/trips/${tripId}/expenses`, {
       description,
       payerId: activePayerId,
-      currency,
       amountCents: receiptTotal,
       itemizedCents,
       evenCents: parseMoney(evenAmount),
@@ -223,17 +205,16 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
     setSelectedExpenseId(expense.id);
     setEditDescription(expense.description);
     setEditPayerId(expense.payerId);
-    setEditCurrency(expense.currency);
-    setEditTotalAmount(centsToInput(expense.originalAmountCents));
+    setEditTotalAmount(centsToInput(expense.amountCents));
     setEditItemized(
       Object.fromEntries(
-        Object.entries(expense.originalItemizedCents).map(([personId, cents]) => [
+        Object.entries(expense.itemizedCents).map(([personId, cents]) => [
           personId,
           centsToInput(cents),
         ]),
       ),
     );
-    setEditEvenAmount(centsToInput(expense.originalEvenCents));
+    setEditEvenAmount(centsToInput(expense.evenCents));
     setEditEvenParticipantIds(expense.evenParticipantIds);
     setEditEvenSelectionTouched(true);
   }
@@ -247,12 +228,11 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
         .filter(([, cents]) => cents > 0),
     );
     const nextTrip = await mutate(
-      `/api/splitwisdom/trips/${tripId}/expenses`,
+      `/api/squareup/trips/${tripId}/expenses`,
       {
         expenseId: selectedExpense.id,
         description: editDescription,
         payerId: activeEditPayerId,
-        currency: editCurrency,
         amountCents: editReceiptTotal,
         itemizedCents,
         evenCents: parseMoney(editEvenAmount),
@@ -271,7 +251,7 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
     }
 
     const nextTrip = await mutate(
-      `/api/splitwisdom/trips/${tripId}/expenses?expenseId=${encodeURIComponent(expenseId)}`,
+      `/api/squareup/trips/${tripId}/expenses?expenseId=${encodeURIComponent(expenseId)}`,
       undefined,
       "DELETE",
     );
@@ -310,9 +290,6 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
             <h1 className="mt-3 font-display text-4xl font-light tracking-tight sm:text-6xl">
               {trip.title}
             </h1>
-            <p className="mt-2 text-xs uppercase tracking-[0.18em] text-honey-deep">
-              Squaring up in {CURRENCIES[tripCurrency].label} ({tripCurrency})
-            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button className="pill-button" onClick={() => void copyShareLink()}>
@@ -392,13 +369,8 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
                   placeholder="Dinner, train tickets, snacks..."
                   className="field"
                 />
-                <div className="grid gap-3 sm:grid-cols-[1fr_120px_180px]">
+                <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
                   <MoneyInput value={totalAmount} onChange={setTotalAmount} />
-                  <CurrencySelect
-                    value={currency}
-                    onChange={setCurrency}
-                    tripCurrency={tripCurrency}
-                  />
                   <select
                     value={activePayerId}
                     onChange={(event) => setPayerId(event.target.value)}
@@ -466,17 +438,17 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
                   <p className="font-mono text-sm text-ink-soft">
                     Receipt:{" "}
                     <span className="text-ink">
-                      {formatMoney(receiptTotal, currency)}
+                      {formatMoney(receiptTotal)}
                     </span>
                     {" / "}
                     split lines:{" "}
                     <span className="text-ink">
-                      {formatMoney(splitTotal, currency)}
+                      {formatMoney(splitTotal)}
                     </span>
                     {receiptTotal > 0 && splitDifference !== 0 ? (
                       <span className="ml-2 text-clay">
                         ({splitDifference > 0 ? "missing" : "over by"}{" "}
-                        {formatMoney(Math.abs(splitDifference), currency)})
+                        {formatMoney(Math.abs(splitDifference))})
                       </span>
                     ) : null}
                   </p>
@@ -501,7 +473,7 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
                 <>
                   Ledger{" "}
                   <span className="font-mono normal-case tracking-normal">
-                    {formatMoney(tripTotalCents, tripCurrency)}
+                    {formatMoney(tripTotalCents)}
                   </span>
                 </>
               }
@@ -512,7 +484,6 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
                     key={expense.id}
                     expense={expense}
                     payer={peopleById[expense.payerId]}
-                    tripCurrency={tripCurrency}
                     onOpen={() => openExpense(expense)}
                   />
                 ))}
@@ -536,10 +507,10 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
                     <span>{peopleById[balance.personId]?.name}</span>
                     <span className="font-mono text-sm">
                       {balance.cents === 0
-                        ? formatMoney(0, tripCurrency)
+                        ? formatMoney(0)
                         : balance.cents > 0
-                          ? `+${formatMoney(balance.cents, tripCurrency)}`
-                          : formatMoney(balance.cents, tripCurrency)}
+                          ? `+${formatMoney(balance.cents)}`
+                          : formatMoney(balance.cents)}
                     </span>
                   </div>
                 ))}
@@ -572,7 +543,7 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
                         {peopleById[settlement.toId]?.name}
                       </p>
                       <p className="mt-2 font-mono text-2xl">
-                        {formatMoney(settlement.amountCents, tripCurrency)}
+                        {formatMoney(settlement.amountCents)}
                       </p>
                     </div>
                   ))}
@@ -599,8 +570,6 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
             peopleById={peopleById}
             description={editDescription}
             payerId={activeEditPayerId}
-            currency={editCurrency}
-            tripCurrency={tripCurrency}
             totalAmount={editTotalAmount}
             itemized={editItemized}
             evenAmount={editEvenAmount}
@@ -611,7 +580,6 @@ export function SplitWisdomTrip({ tripId }: { tripId: string }) {
             isSaving={isSaving}
             onDescriptionChange={setEditDescription}
             onPayerChange={setEditPayerId}
-            onCurrencyChange={setEditCurrency}
             onTotalChange={setEditTotalAmount}
             onItemizedChange={setEditItemized}
             onEvenAmountChange={setEditEvenAmount}
@@ -757,15 +725,12 @@ function MoneyRow({
 function ExpenseRow({
   expense,
   payer,
-  tripCurrency,
   onOpen,
 }: {
   expense: SplitExpense;
   payer?: SplitPerson;
-  tripCurrency: CurrencyCode;
   onOpen: () => void;
 }) {
-  const isForeign = expense.currency !== tripCurrency;
   return (
     <button
       type="button"
@@ -775,48 +740,11 @@ function ExpenseRow({
       <div>
         <p className="font-medium">{expense.description}</p>
         <p className="mt-1 text-sm text-ink-soft">
-          {payer?.name ?? "Someone"} paid{" "}
-          {formatMoney(expense.originalAmountCents, expense.currency)}
-          {isForeign ? ` ${expense.currency}` : ""}
+          {payer?.name ?? "Someone"} paid {formatMoney(expense.amountCents)}
         </p>
       </div>
-      {isForeign ? (
-        <span className="mt-1 shrink-0 font-mono text-xs text-ink-faint">
-          ≈ {formatMoney(expense.amountCents, tripCurrency)}
-        </span>
-      ) : (
-        <span aria-hidden="true" />
-      )}
+      <span aria-hidden="true" />
     </button>
-  );
-}
-
-function CurrencySelect({
-  value,
-  onChange,
-  tripCurrency,
-  disabled = false,
-}: {
-  value: CurrencyCode;
-  onChange: (value: CurrencyCode) => void;
-  tripCurrency: CurrencyCode;
-  disabled?: boolean;
-}) {
-  return (
-    <select
-      value={value}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value as CurrencyCode)}
-      className="field"
-      aria-label="Expense currency"
-    >
-      {CURRENCY_CODES.map((code) => (
-        <option key={code} value={code}>
-          {code}
-          {code === tripCurrency ? " (trip)" : ""}
-        </option>
-      ))}
-    </select>
   );
 }
 
@@ -826,8 +754,6 @@ function ExpenseModal({
   peopleById,
   description,
   payerId,
-  currency,
-  tripCurrency,
   totalAmount,
   itemized,
   evenAmount,
@@ -838,7 +764,6 @@ function ExpenseModal({
   isSaving,
   onDescriptionChange,
   onPayerChange,
-  onCurrencyChange,
   onTotalChange,
   onItemizedChange,
   onEvenAmountChange,
@@ -852,8 +777,6 @@ function ExpenseModal({
   peopleById: Record<string, SplitPerson>;
   description: string;
   payerId: string;
-  currency: CurrencyCode;
-  tripCurrency: CurrencyCode;
   totalAmount: string;
   itemized: Record<string, string>;
   evenAmount: string;
@@ -864,7 +787,6 @@ function ExpenseModal({
   isSaving: boolean;
   onDescriptionChange: (value: string) => void;
   onPayerChange: (value: string) => void;
-  onCurrencyChange: (value: CurrencyCode) => void;
   onTotalChange: (value: string) => void;
   onItemizedChange: (value: Record<string, string>) => void;
   onEvenAmountChange: (value: string) => void;
@@ -897,13 +819,8 @@ function ExpenseModal({
             className="field"
             placeholder="Description"
           />
-          <div className="grid gap-3 sm:grid-cols-[1fr_120px_180px]">
+          <div className="grid gap-3 sm:grid-cols-[1fr_180px]">
             <MoneyInput value={totalAmount} onChange={onTotalChange} />
-            <CurrencySelect
-              value={currency}
-              onChange={onCurrencyChange}
-              tripCurrency={tripCurrency}
-            />
             <select
               value={payerId}
               onChange={(event) => onPayerChange(event.target.value)}
@@ -971,17 +888,17 @@ function ExpenseModal({
             <p className="mt-3 font-mono text-sm text-ink-soft">
               Receipt:{" "}
               <span className="text-ink">
-                {formatMoney(receiptTotal, currency)}
+                {formatMoney(receiptTotal)}
               </span>
               {" / "}
               split lines:{" "}
               <span className="text-ink">
-                {formatMoney(splitTotal, currency)}
+                {formatMoney(splitTotal)}
               </span>
               {receiptTotal > 0 && splitDifference !== 0 ? (
                 <span className="ml-2 text-clay">
                   ({splitDifference > 0 ? "missing" : "over by"}{" "}
-                  {formatMoney(Math.abs(splitDifference), currency)})
+                  {formatMoney(Math.abs(splitDifference))})
                 </span>
               ) : null}
             </p>
@@ -990,22 +907,8 @@ function ExpenseModal({
           <div className="rounded-2xl border border-line bg-paper-deep p-4">
             <p className="text-sm text-ink-soft">
               Originally paid by {peopleById[expense.payerId]?.name ?? "Someone"} for{" "}
-              {formatMoney(expense.originalAmountCents, expense.currency)}{" "}
-              {expense.currency}
-              {expense.currency !== tripCurrency
-                ? ` (locked at ${formatMoney(
-                    expense.amountCents,
-                    tripCurrency,
-                  )} ${tripCurrency}, rate ${expense.exchangeRate.toFixed(4)})`
-                : ""}
-              .
+              {formatMoney(expense.amountCents)}.
             </p>
-            {expense.currency !== tripCurrency ? (
-              <p className="mt-2 text-xs leading-5 text-ink-faint">
-                Saving with a different currency or amount re-fetches today&apos;s
-                rate and re-locks it.
-              </p>
-            ) : null}
           </div>
 
           <div className="flex flex-col gap-3 border-t-2 border-ink pt-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1122,7 +1025,7 @@ function buildSummary(
       (settlement) =>
         `${peopleById[settlement.fromId]?.name} pays ${
           peopleById[settlement.toId]?.name
-        } ${formatMoney(settlement.amountCents, trip.currency)}.`,
+        } ${formatMoney(settlement.amountCents)}.`,
     ),
   ].join("\n");
 }

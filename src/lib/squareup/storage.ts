@@ -2,13 +2,6 @@ import "server-only";
 
 import { Firestore } from "@google-cloud/firestore";
 import { randomBytes, randomUUID } from "crypto";
-import {
-  CURRENCIES,
-  DEFAULT_CURRENCY,
-  toCurrencyCode,
-  type CurrencyCode,
-} from "./currency";
-import { convertComponents } from "./math";
 import type {
   SplitExpense,
   SplitHistoryEvent,
@@ -17,7 +10,6 @@ import type {
 } from "./types";
 
 const COLLECTION = "splitWisdomTrips";
-const EVEN_KEY = "__even__";
 
 let firestore: Firestore | undefined;
 
@@ -66,7 +58,7 @@ function withHistory(trip: SplitTrip, event: SplitHistoryEvent): SplitHistoryEve
   return [event, ...(trip.history ?? [])].slice(0, 250);
 }
 
-export class SplitWisdomError extends Error {
+export class SquareUpError extends Error {
   constructor(
     message: string,
     public status = 400,
@@ -75,12 +67,11 @@ export class SplitWisdomError extends Error {
   }
 }
 
-export async function createTrip(title: string, currency: unknown) {
+export async function createTrip(title: string) {
   const timestamp = nowIso();
   const trip: SplitTrip = {
     id: shortId(),
     title: title.trim() || "Untitled trip",
-    currency: toCurrencyCode(currency),
     people: [],
     expenses: [],
     history: [],
@@ -101,78 +92,40 @@ export async function getTrip(tripId: string) {
   return normalizeTrip(snap.data() as SplitTrip);
 }
 
-// Fills in currency fields for trips/expenses created before multi-currency
-// existed, so older records keep working and read as single-currency.
+// Strips any legacy multi-currency fields off older records so the app reads
+// and writes clean single-currency data. The stored `amountCents`/`evenCents`/
+// `itemizedCents` were already the trip-currency amounts, so nothing is lost.
 function normalizeTrip(trip: SplitTrip): SplitTrip {
-  const currency = toCurrencyCode(trip.currency);
   return {
-    ...trip,
-    currency,
+    id: trip.id,
+    title: trip.title,
+    people: trip.people ?? [],
     expenses: (trip.expenses ?? []).map((expense) => ({
-      ...expense,
-      currency: toCurrencyCode(expense.currency ?? currency),
-      exchangeRate:
-        typeof expense.exchangeRate === "number" ? expense.exchangeRate : 1,
-      originalAmountCents:
-        typeof expense.originalAmountCents === "number"
-          ? expense.originalAmountCents
-          : expense.amountCents,
-      originalItemizedCents:
-        expense.originalItemizedCents ?? expense.itemizedCents,
-      originalEvenCents:
-        typeof expense.originalEvenCents === "number"
-          ? expense.originalEvenCents
-          : expense.evenCents,
+      id: expense.id,
+      description: expense.description,
+      payerId: expense.payerId,
+      amountCents: expense.amountCents,
+      itemizedCents: expense.itemizedCents ?? {},
+      evenCents: expense.evenCents,
+      evenParticipantIds: expense.evenParticipantIds ?? [],
+      createdAt: expense.createdAt,
     })),
+    history: trip.history ?? [],
+    createdAt: trip.createdAt,
+    updatedAt: trip.updatedAt,
   };
-}
-
-async function fetchExchangeRate(
-  from: CurrencyCode,
-  to: CurrencyCode,
-): Promise<number> {
-  if (from === to) return 1;
-
-  const url = `https://api.frankfurter.app/latest?amount=1&from=${from}&to=${to}`;
-  let res: Response;
-  try {
-    res = await fetch(url, { cache: "no-store" });
-  } catch {
-    throw new SplitWisdomError(
-      "Could not reach the exchange-rate service. Try again in a moment.",
-      502,
-    );
-  }
-
-  if (!res.ok) {
-    throw new SplitWisdomError(
-      "Could not fetch an exchange rate right now. Try again in a moment.",
-      502,
-    );
-  }
-
-  const data = (await res.json()) as { rates?: Record<string, number> };
-  const rate = data.rates?.[to];
-  if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) {
-    throw new SplitWisdomError(
-      "Exchange rate unavailable right now. Try again in a moment.",
-      502,
-    );
-  }
-
-  return rate;
 }
 
 export async function addPerson(tripId: string, name: string) {
   return db().runTransaction(async (tx) => {
     const ref = tripRef(tripId);
     const snap = await tx.get(ref);
-    if (!snap.exists) throw new SplitWisdomError("Trip not found", 404);
+    if (!snap.exists) throw new SquareUpError("Trip not found", 404);
 
     const trip = normalizeTrip(snap.data() as SplitTrip);
     const cleanName = name.trim();
-    if (!cleanName) throw new SplitWisdomError("Name is required");
-    if (cleanName.length > 50) throw new SplitWisdomError("Name is too long");
+    if (!cleanName) throw new SquareUpError("Name is required");
+    if (cleanName.length > 50) throw new SquareUpError("Name is too long");
 
     const person: SplitPerson = {
       id: personId(),
@@ -197,17 +150,17 @@ export async function addPerson(tripId: string, name: string) {
 
 export async function deletePerson(tripId: string, personIdToDelete: string) {
   if (!personIdToDelete) {
-    throw new SplitWisdomError("Choose a person to delete");
+    throw new SquareUpError("Choose a person to delete");
   }
 
   return db().runTransaction(async (tx) => {
     const ref = tripRef(tripId);
     const snap = await tx.get(ref);
-    if (!snap.exists) throw new SplitWisdomError("Trip not found", 404);
+    if (!snap.exists) throw new SquareUpError("Trip not found", 404);
 
     const trip = normalizeTrip(snap.data() as SplitTrip);
     const person = trip.people.find((p) => p.id === personIdToDelete);
-    if (!person) throw new SplitWisdomError("Person not found", 404);
+    if (!person) throw new SquareUpError("Person not found", 404);
     const isReferenced = trip.expenses.some(
       (expense) =>
         expense.payerId === personIdToDelete ||
@@ -216,7 +169,7 @@ export async function deletePerson(tripId: string, personIdToDelete: string) {
     );
 
     if (isReferenced) {
-      throw new SplitWisdomError("People with expenses cannot be deleted");
+      throw new SquareUpError("People with expenses cannot be deleted");
     }
 
     const nextTrip = {
@@ -237,7 +190,6 @@ export async function deletePerson(tripId: string, personIdToDelete: string) {
 export type ExpenseInput = {
   description: string;
   payerId: string;
-  currency: unknown;
   amountCents: unknown;
   itemizedCents: unknown;
   evenCents: unknown;
@@ -245,26 +197,20 @@ export type ExpenseInput = {
 };
 
 export async function addExpense(tripId: string, input: ExpenseInput) {
-  const currency = toCurrencyCode(input.currency);
   const ref = tripRef(tripId);
-
-  const preview = await ref.get();
-  if (!preview.exists) throw new SplitWisdomError("Trip not found", 404);
-  const tripCurrency = normalizeTrip(preview.data() as SplitTrip).currency;
-  const rate = await fetchExchangeRate(currency, tripCurrency);
 
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists) throw new SplitWisdomError("Trip not found", 404);
+    if (!snap.exists) throw new SquareUpError("Trip not found", 404);
 
     const trip = normalizeTrip(snap.data() as SplitTrip);
     const peopleIds = new Set(trip.people.map((p) => p.id));
 
     if (!peopleIds.has(input.payerId)) {
-      throw new SplitWisdomError("Choose a valid payer");
+      throw new SquareUpError("Choose a valid payer");
     }
 
-    const priced = priceExpense(input, peopleIds, currency, rate);
+    const priced = priceExpense(input, peopleIds);
 
     const expense: SplitExpense = {
       id: expenseId(),
@@ -283,10 +229,7 @@ export async function addExpense(tripId: string, input: ExpenseInput) {
         trip,
         historyEvent(
           "expense.added",
-          `Added ${expense.description} for ${formatCents(
-            expense.originalAmountCents,
-            expense.currency,
-          )}.`,
+          `Added ${expense.description} for ${formatCents(expense.amountCents)}.`,
         ),
       ),
       updatedAt: nowIso(),
@@ -302,30 +245,24 @@ export async function updateExpense(
   expenseIdToUpdate: string,
   input: ExpenseInput,
 ) {
-  const currency = toCurrencyCode(input.currency);
   const ref = tripRef(tripId);
-
-  const preview = await ref.get();
-  if (!preview.exists) throw new SplitWisdomError("Trip not found", 404);
-  const tripCurrency = normalizeTrip(preview.data() as SplitTrip).currency;
-  const rate = await fetchExchangeRate(currency, tripCurrency);
 
   return db().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists) throw new SplitWisdomError("Trip not found", 404);
+    if (!snap.exists) throw new SquareUpError("Trip not found", 404);
 
     const trip = normalizeTrip(snap.data() as SplitTrip);
     const existingExpense = trip.expenses.find(
       (expense) => expense.id === expenseIdToUpdate,
     );
-    if (!existingExpense) throw new SplitWisdomError("Expense not found", 404);
+    if (!existingExpense) throw new SquareUpError("Expense not found", 404);
 
     const peopleIds = new Set(trip.people.map((p) => p.id));
     if (!peopleIds.has(input.payerId)) {
-      throw new SplitWisdomError("Choose a valid payer");
+      throw new SquareUpError("Choose a valid payer");
     }
 
-    const priced = priceExpense(input, peopleIds, currency, rate);
+    const priced = priceExpense(input, peopleIds);
 
     const updatedExpense: SplitExpense = {
       ...existingExpense,
@@ -346,8 +283,7 @@ export async function updateExpense(
         historyEvent(
           "expense.updated",
           `Updated ${updatedExpense.description} (${formatCents(
-            updatedExpense.originalAmountCents,
-            updatedExpense.currency,
+            updatedExpense.amountCents,
           )}).`,
         ),
       ),
@@ -361,19 +297,19 @@ export async function updateExpense(
 
 export async function deleteExpense(tripId: string, expenseIdToDelete: string) {
   if (!expenseIdToDelete) {
-    throw new SplitWisdomError("Choose an expense to delete");
+    throw new SquareUpError("Choose an expense to delete");
   }
 
   return db().runTransaction(async (tx) => {
     const ref = tripRef(tripId);
     const snap = await tx.get(ref);
-    if (!snap.exists) throw new SplitWisdomError("Trip not found", 404);
+    if (!snap.exists) throw new SquareUpError("Trip not found", 404);
 
-    const trip = snap.data() as SplitTrip;
+    const trip = normalizeTrip(snap.data() as SplitTrip);
     const expense = trip.expenses.find(
       (expense) => expense.id === expenseIdToDelete,
     );
-    if (!expense) throw new SplitWisdomError("Expense not found", 404);
+    if (!expense) throw new SquareUpError("Expense not found", 404);
     const nextTrip = {
       ...trip,
       expenses: trip.expenses.filter((expense) => expense.id !== expenseIdToDelete),
@@ -382,9 +318,7 @@ export async function deleteExpense(tripId: string, expenseIdToDelete: string) {
         historyEvent(
           "expense.deleted",
           `Deleted ${expense?.description ?? "an expense"}${
-            expense
-              ? ` (${formatCents(expense.originalAmountCents, expense.currency)})`
-              : ""
+            expense ? ` (${formatCents(expense.amountCents)})` : ""
           }.`,
         ),
       ),
@@ -396,84 +330,46 @@ export async function deleteExpense(tripId: string, expenseIdToDelete: string) {
   });
 }
 
-function formatCents(cents: number, currency: CurrencyCode) {
-  return `${CURRENCIES[currency].symbol}${(cents / 100).toFixed(2)}`;
+function formatCents(cents: number) {
+  return `$${(cents / 100).toFixed(2)}`;
 }
 
-// Cleans, validates, and converts the user-entered (original-currency) amounts,
-// returning both the locked converted amounts (trip currency) used for all math
-// and the originals used to repopulate the edit form.
+// Cleans and validates the user-entered amounts, ensuring the itemized lines
+// plus the even bucket exactly match the receipt total.
 function priceExpense(
   input: ExpenseInput,
   peopleIds: Set<string>,
-  currency: CurrencyCode,
-  rate: number,
 ): Pick<
   SplitExpense,
-  | "amountCents"
-  | "itemizedCents"
-  | "evenCents"
-  | "evenParticipantIds"
-  | "currency"
-  | "exchangeRate"
-  | "originalAmountCents"
-  | "originalItemizedCents"
-  | "originalEvenCents"
+  "amountCents" | "itemizedCents" | "evenCents" | "evenParticipantIds"
 > {
-  const originalItemized = cleanCentsMap(input.itemizedCents, peopleIds);
+  const itemizedCents = cleanCentsMap(input.itemizedCents, peopleIds);
   const evenParticipantIds = Array.from(
     new Set(Array.isArray(input.evenParticipantIds) ? input.evenParticipantIds : []),
   ).filter((id): id is string => typeof id === "string" && peopleIds.has(id));
-  const originalEven = cleanCents(input.evenCents);
-  const originalAmount = cleanCents(input.amountCents);
-  const itemizedTotal = Object.values(originalItemized).reduce(
+  const evenCents = cleanCents(input.evenCents);
+  const amountCents = cleanCents(input.amountCents);
+  const itemizedTotal = Object.values(itemizedCents).reduce(
     (sum, cents) => sum + cents,
     0,
   );
-  const splitTotal = itemizedTotal + originalEven;
+  const splitTotal = itemizedTotal + evenCents;
 
-  if (originalAmount <= 0) {
-    throw new SplitWisdomError("Expense amount must be greater than zero");
+  if (amountCents <= 0) {
+    throw new SquareUpError("Expense amount must be greater than zero");
   }
-  if (originalAmount !== splitTotal) {
-    throw new SplitWisdomError("Split amounts must match the receipt total");
+  if (amountCents !== splitTotal) {
+    throw new SquareUpError("Split amounts must match the receipt total");
   }
-  if (originalEven > 0 && evenParticipantIds.length === 0) {
-    throw new SplitWisdomError("Choose who shares the even split");
+  if (evenCents > 0 && evenParticipantIds.length === 0) {
+    throw new SquareUpError("Choose who shares the even split");
   }
-
-  const components: Array<{ key: string; cents: number }> = [
-    ...Object.entries(originalItemized).map(([id, cents]) => ({
-      key: `item:${id}`,
-      cents,
-    })),
-  ];
-  if (originalEven > 0) {
-    components.push({ key: EVEN_KEY, cents: originalEven });
-  }
-
-  const { convertedTotal, converted } = convertComponents(
-    components,
-    originalAmount,
-    rate,
-  );
-
-  const itemizedCents: Record<string, number> = {};
-  for (const id of Object.keys(originalItemized)) {
-    itemizedCents[id] = converted[`item:${id}`] ?? 0;
-  }
-  const evenCents = converted[EVEN_KEY] ?? 0;
 
   return {
-    amountCents: convertedTotal,
+    amountCents,
     itemizedCents,
     evenCents,
     evenParticipantIds,
-    currency,
-    exchangeRate: rate,
-    originalAmountCents: originalAmount,
-    originalItemizedCents: originalItemized,
-    originalEvenCents: originalEven,
   };
 }
 

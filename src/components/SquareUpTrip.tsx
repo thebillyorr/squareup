@@ -36,6 +36,7 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
   const [evenAmount, setEvenAmount] = useState("");
   const [evenParticipantIds, setEvenParticipantIds] = useState<string[]>([]);
   const [evenSelectionTouched, setEvenSelectionTouched] = useState(false);
+  const [proportionalAmount, setProportionalAmount] = useState("");
   const [selectedExpenseId, setSelectedExpenseId] = useState<string | null>(null);
   const [editDescription, setEditDescription] = useState("");
   const [editPayerId, setEditPayerId] = useState("");
@@ -44,6 +45,7 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
   const [editEvenAmount, setEditEvenAmount] = useState("");
   const [editEvenParticipantIds, setEditEvenParticipantIds] = useState<string[]>([]);
   const [editEvenSelectionTouched, setEditEvenSelectionTouched] = useState(false);
+  const [editProportionalAmount, setEditProportionalAmount] = useState("");
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   const people = trip?.people ?? EMPTY_PEOPLE;
@@ -76,8 +78,8 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
       (sum, value) => sum + parseMoney(value),
       0,
     );
-    return itemizedTotal + parseMoney(evenAmount);
-  }, [evenAmount, itemized]);
+    return itemizedTotal + parseMoney(evenAmount) + parseMoney(proportionalAmount);
+  }, [evenAmount, itemized, proportionalAmount]);
   const receiptTotal = parseMoney(totalAmount);
   const splitDifference = receiptTotal - splitTotal;
   const selectedExpense = expenses.find((expense) => expense.id === selectedExpenseId);
@@ -101,8 +103,12 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
       (sum, value) => sum + parseMoney(value),
       0,
     );
-    return itemizedTotal + parseMoney(editEvenAmount);
-  }, [editEvenAmount, editItemized]);
+    return (
+      itemizedTotal +
+      parseMoney(editEvenAmount) +
+      parseMoney(editProportionalAmount)
+    );
+  }, [editEvenAmount, editItemized, editProportionalAmount]);
   const editReceiptTotal = parseMoney(editTotalAmount);
   const editSplitDifference = editReceiptTotal - editSplitTotal;
 
@@ -189,6 +195,7 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
       itemizedCents,
       evenCents: parseMoney(evenAmount),
       evenParticipantIds: activeEvenParticipantIds,
+      proportionalCents: parseMoney(proportionalAmount),
     });
 
     if (nextTrip) {
@@ -198,6 +205,7 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
       setEvenAmount("");
       setEvenParticipantIds(nextTrip.people.map((person) => person.id));
       setEvenSelectionTouched(false);
+      setProportionalAmount("");
     }
   }
 
@@ -217,6 +225,7 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
     setEditEvenAmount(centsToInput(expense.evenCents));
     setEditEvenParticipantIds(expense.evenParticipantIds);
     setEditEvenSelectionTouched(true);
+    setEditProportionalAmount(centsToInput(expense.proportionalCents ?? 0));
   }
 
   async function updateSelectedExpense() {
@@ -237,6 +246,7 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
         itemizedCents,
         evenCents: parseMoney(editEvenAmount),
         evenParticipantIds: activeEditEvenParticipantIds,
+        proportionalCents: parseMoney(editProportionalAmount),
       },
       "PATCH",
     );
@@ -432,6 +442,19 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
                       })}
                     </div>
                   </div>
+
+                  <div className="border-t border-line bg-paper-deep p-3">
+                    <MoneyRow
+                      label="Split proportionally"
+                      value={proportionalAmount}
+                      onChange={setProportionalAmount}
+                      flush
+                    />
+                    <p className="mt-2 text-xs leading-5 text-ink-faint">
+                      Tax, service, tip &mdash; split across everyone in
+                      proportion to what they ordered above.
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -574,6 +597,7 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
             itemized={editItemized}
             evenAmount={editEvenAmount}
             evenParticipantIds={activeEditEvenParticipantIds}
+            proportionalAmount={editProportionalAmount}
             receiptTotal={editReceiptTotal}
             splitTotal={editSplitTotal}
             splitDifference={editSplitDifference}
@@ -583,6 +607,7 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
             onTotalChange={setEditTotalAmount}
             onItemizedChange={setEditItemized}
             onEvenAmountChange={setEditEvenAmount}
+            onProportionalAmountChange={setEditProportionalAmount}
             onEvenParticipantsChange={(updater) => {
               setEditEvenSelectionTouched(true);
               setEditEvenParticipantIds(updater);
@@ -758,6 +783,7 @@ function ExpenseModal({
   itemized,
   evenAmount,
   evenParticipantIds,
+  proportionalAmount,
   receiptTotal,
   splitTotal,
   splitDifference,
@@ -767,6 +793,7 @@ function ExpenseModal({
   onTotalChange,
   onItemizedChange,
   onEvenAmountChange,
+  onProportionalAmountChange,
   onEvenParticipantsChange,
   onClose,
   onSave,
@@ -781,6 +808,7 @@ function ExpenseModal({
   itemized: Record<string, string>;
   evenAmount: string;
   evenParticipantIds: string[];
+  proportionalAmount: string;
   receiptTotal: number;
   splitTotal: number;
   splitDifference: number;
@@ -790,6 +818,7 @@ function ExpenseModal({
   onTotalChange: (value: string) => void;
   onItemizedChange: (value: Record<string, string>) => void;
   onEvenAmountChange: (value: string) => void;
+  onProportionalAmountChange: (value: string) => void;
   onEvenParticipantsChange: (value: string[]) => void;
   onClose: () => void;
   onSave: () => void;
@@ -883,6 +912,19 @@ function ExpenseModal({
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="border-t border-line bg-paper-deep p-3">
+                <MoneyRow
+                  label="Split proportionally"
+                  value={proportionalAmount}
+                  onChange={onProportionalAmountChange}
+                  flush
+                />
+                <p className="mt-2 text-xs leading-5 text-ink-faint">
+                  Tax, service, tip &mdash; split across everyone in proportion
+                  to what they ordered above.
+                </p>
               </div>
             </div>
             <p className="mt-3 font-mono text-sm text-ink-soft">

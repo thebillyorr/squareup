@@ -108,6 +108,7 @@ function normalizeTrip(trip: SplitTrip): SplitTrip {
       itemizedCents: expense.itemizedCents ?? {},
       evenCents: expense.evenCents,
       evenParticipantIds: expense.evenParticipantIds ?? [],
+      proportionalCents: expense.proportionalCents ?? 0,
       createdAt: expense.createdAt,
     })),
     history: trip.history ?? [],
@@ -194,6 +195,7 @@ export type ExpenseInput = {
   itemizedCents: unknown;
   evenCents: unknown;
   evenParticipantIds: unknown;
+  proportionalCents: unknown;
 };
 
 export async function addExpense(tripId: string, input: ExpenseInput) {
@@ -335,25 +337,30 @@ function formatCents(cents: number) {
 }
 
 // Cleans and validates the user-entered amounts, ensuring the itemized lines
-// plus the even bucket exactly match the receipt total.
+// plus the even and proportional buckets exactly match the receipt total.
 function priceExpense(
   input: ExpenseInput,
   peopleIds: Set<string>,
 ): Pick<
   SplitExpense,
-  "amountCents" | "itemizedCents" | "evenCents" | "evenParticipantIds"
+  | "amountCents"
+  | "itemizedCents"
+  | "evenCents"
+  | "evenParticipantIds"
+  | "proportionalCents"
 > {
   const itemizedCents = cleanCentsMap(input.itemizedCents, peopleIds);
   const evenParticipantIds = Array.from(
     new Set(Array.isArray(input.evenParticipantIds) ? input.evenParticipantIds : []),
   ).filter((id): id is string => typeof id === "string" && peopleIds.has(id));
   const evenCents = cleanCents(input.evenCents);
+  const proportionalCents = cleanCents(input.proportionalCents);
   const amountCents = cleanCents(input.amountCents);
   const itemizedTotal = Object.values(itemizedCents).reduce(
     (sum, cents) => sum + cents,
     0,
   );
-  const splitTotal = itemizedTotal + evenCents;
+  const splitTotal = itemizedTotal + evenCents + proportionalCents;
 
   if (amountCents <= 0) {
     throw new SquareUpError("Expense amount must be greater than zero");
@@ -370,6 +377,7 @@ function priceExpense(
     itemizedCents,
     evenCents,
     evenParticipantIds,
+    proportionalCents,
   };
 }
 

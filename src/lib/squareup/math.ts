@@ -40,7 +40,43 @@ export function allocateEvenly(
   return shares;
 }
 
-export function expenseShares(expense: SplitExpense) {
+// Distributes a total across people weighted by `weights`, using
+// largest-remainder rounding so the parts sum to exactly `totalCents`. People
+// with zero (or missing) weight get nothing. Returns {} when there is nothing
+// to weight against, letting the caller decide on a fallback.
+export function allocateProportionally(
+  totalCents: number,
+  weights: Record<string, number>,
+): Record<string, number> {
+  const shares: Record<string, number> = {};
+  if (totalCents <= 0) return shares;
+
+  const entries = Object.entries(weights).filter(([, weight]) => weight > 0);
+  const weightSum = entries.reduce((sum, [, weight]) => sum + weight, 0);
+  if (weightSum <= 0) return shares;
+
+  const parts = entries.map(([id, weight]) => {
+    const exact = (totalCents * weight) / weightSum;
+    const floor = Math.floor(exact);
+    return { id, cents: floor, frac: exact - floor };
+  });
+
+  const used = parts.reduce((sum, part) => sum + part.cents, 0);
+  let remainder = totalCents - used;
+
+  const byFracDesc = [...parts].sort((a, b) => b.frac - a.frac);
+  let index = 0;
+  while (remainder > 0 && byFracDesc.length > 0) {
+    byFracDesc[index % byFracDesc.length].cents += 1;
+    remainder -= 1;
+    index += 1;
+  }
+
+  for (const part of parts) shares[part.id] = part.cents;
+  return shares;
+}
+
+export function expenseShares(expense: SplitExpense, allPersonIds?: string[]) {
   const shares: Record<string, number> = { ...expense.itemizedCents };
   const evenShares = allocateEvenly(
     expense.evenCents,
@@ -52,6 +88,30 @@ export function expenseShares(expense: SplitExpense) {
     shares[personId] = (shares[personId] ?? 0) + cents;
   }
 
+  const proportionalCents = expense.proportionalCents ?? 0;
+  if (proportionalCents > 0) {
+    // Weight by each person's pre-proportional tab (itemized + even share).
+    const proportionalShares = allocateProportionally(proportionalCents, shares);
+    const distributed = Object.values(proportionalShares).reduce(
+      (sum, cents) => sum + cents,
+      0,
+    );
+    // Nobody has a tab to weight against: fall back to an even split across
+    // everyone on the trip.
+    const finalShares =
+      distributed > 0
+        ? proportionalShares
+        : allocateEvenly(
+            proportionalCents,
+            allPersonIds ?? Object.keys(shares),
+            expense.payerId,
+          );
+
+    for (const [personId, cents] of Object.entries(finalShares)) {
+      shares[personId] = (shares[personId] ?? 0) + cents;
+    }
+  }
+
   return shares;
 }
 
@@ -60,12 +120,15 @@ export function calculateBalances(
   expenses: SplitExpense[],
 ): Balance[] {
   const balances = Object.fromEntries(people.map((p) => [p.id, 0]));
+  const allPersonIds = people.map((p) => p.id);
 
   for (const expense of expenses) {
     balances[expense.payerId] =
       (balances[expense.payerId] ?? 0) + expense.amountCents;
 
-    for (const [personId, cents] of Object.entries(expenseShares(expense))) {
+    for (const [personId, cents] of Object.entries(
+      expenseShares(expense, allPersonIds),
+    )) {
       balances[personId] = (balances[personId] ?? 0) - cents;
     }
   }

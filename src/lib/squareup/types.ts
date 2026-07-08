@@ -12,6 +12,10 @@ export type SplitExpense = {
   itemizedCents: Record<string, number>;
   evenCents: number;
   evenParticipantIds: string[];
+  // Charges (tax, service, etc.) split across everyone in proportion to their
+  // pre-proportional tab (itemized + even share). No participant list: the
+  // weights decide who pays, and zero-tab people pay nothing.
+  proportionalCents: number;
   createdAt: string;
 };
 

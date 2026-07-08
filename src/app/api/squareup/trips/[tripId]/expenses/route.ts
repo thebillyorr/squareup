@@ -23,6 +23,7 @@ export async function POST(req: Request, context: Context) {
       itemizedCents: body.itemizedCents,
       evenCents: body.evenCents,
       evenParticipantIds: body.evenParticipantIds,
+      proportionalCents: body.proportionalCents,
     });
 
     return NextResponse.json({ trip });
@@ -43,6 +44,7 @@ export async function PATCH(req: Request, context: Context) {
       itemizedCents: body.itemizedCents,
       evenCents: body.evenCents,
       evenParticipantIds: body.evenParticipantIds,
+      proportionalCents: body.proportionalCents,
     });
 
     return NextResponse.json({ trip });

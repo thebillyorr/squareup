@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f7f5f0;
-  --color-paper-deep: #efece3;
+  --color-paper: #faf9f6;
+  --color-paper-deep: #f0eee8;
   --color-ink: #2b2a27;
   --color-ink-soft: #57544d;
   --color-ink-faint: #8c887e;
-  --color-line: #e3dfd5;
+  --color-line: #e8e6e0;
   --color-honey: #e6b84f;
   --color-honey-deep: #b87924;
   --color-honey-soft: #f4dd98;

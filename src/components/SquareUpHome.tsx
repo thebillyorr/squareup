@@ -31,16 +31,8 @@ export function SquareUpHome() {
   return (
     <main className="min-h-screen bg-paper text-ink">
       <section className="mx-auto flex min-h-screen w-full max-w-5xl flex-col px-5 py-6 sm:px-8">
-        <header className="flex items-center justify-between border-b border-ink pb-4">
-          <a
-            href="https://onblank.space"
-            className="font-display text-lg tracking-tight"
-          >
-            on blank space
-          </a>
-          <span className="text-xs uppercase tracking-[0.22em] text-ink-faint">
-            Square Up
-          </span>
+        <header className="border-b border-ink pb-4">
+          <p className="font-display text-lg tracking-tight">Square Up</p>
         </header>
 
         <div className="grid flex-1 items-center gap-10 py-14 lg:grid-cols-[1.1fr_0.9fr]">
@@ -87,6 +79,16 @@ export function SquareUpHome() {
             </p>
           </div>
         </div>
+
+        <p className="mt-auto border-t border-line pt-4 text-sm text-ink-faint">
+          Made by{" "}
+          <a
+            href="https://www.thebillyorr.com"
+            className="text-honey-deep no-underline transition hover:text-ink"
+          >
+            Billy Orr
+          </a>
+        </p>
       </section>
     </main>
   );

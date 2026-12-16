@@ -17,5 +17,5 @@ Google Application Default Credentials with access to the target GCP project.
 gcloud app deploy --project=splitwisdomapp
 ```
 
-Map `squareup.onblank.space` to this App Engine app, then keep the DNS record
-in Cloudflare as DNS-only.
+Map `squareup.thebillyorr.com` to this App Engine app, then keep the DNS record
+as DNS-only at your registrar.

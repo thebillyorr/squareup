@@ -578,11 +578,13 @@ export function SquareUpTrip({ tripId }: { tripId: string }) {
               )}
             </Panel>
             <p className="px-3 text-center text-xs leading-5 text-ink-faint">
-              Questions? Email{" "}
-              <a className="underline" href="mailto:help@onblank.space">
-                help@onblank.space
+              Made by{" "}
+              <a
+                href="https://www.thebillyorr.com"
+                className="text-honey-deep no-underline transition hover:text-ink"
+              >
+                Billy Orr
               </a>
-              .
             </p>
           </aside>
         </div>
